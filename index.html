@@ -61,7 +61,7 @@ function watch(){
 
 const bringers=()=>Object.keys(players).filter(u=>players[u].bringer).sort((a,b)=>players[a].name.localeCompare(players[b].name));
 const nameOf=u=>players[u]?esc(players[u].name):"—";
-const left=()=>state.phase==="round"?Math.ceil((state.startedAt+30000-Date.now()-offset)/1000):0;
+const left=()=>state.phase==="round"?Math.ceil((state.startedAt+5000-Date.now()-offset)/1000):0;
 const btn=(a,label,cls="",v="")=>`<button class="${cls}" data-a="${a}" data-v="${v}">${label}</button>`;
 const card=h=>`<div class="card">${h}</div>`;
 
@@ -83,6 +83,7 @@ function render(){
       const k="r"+n,sel=mine[k];
       h+=card(`<h2>Who brought gift ${n}?</h2>${ids.map(u=>btn("guess",nameOf(u)+(sel===u?" ✓":""),sel===u?"on":"",u)).join("")}
       <p>${sel?"Saved. You can change it until the next round.":"Tap one name."}</p>`);
+      h+=card(`<h2>Your guesses so far</h2><table><tr><th>Gift</th><th>Your guess</th></tr>${Array.from({length:n},(_,i)=>`<tr><td>${i+1}</td><td>${mine["r"+(i+1)]?nameOf(mine["r"+(i+1)]):"—"}</td></tr>`).join("")}</table>`);
     }
   }else if(ph==="matching"){
     if(!host)h+=card("<h2>All guesses are in</h2><p>The host is matching each gift to its bringer.</p>");
@@ -127,8 +128,6 @@ const actions={
   guess:u=>{
     const k="r"+state.round;
     if(mine[k]===u)return;
-    const before=Object.keys(mine).filter(x=>x!==k&&mine[x]===u).map(x=>x.slice(1));
-    if(before.length&&!confirm(`You already guessed ${players[u].name} in round ${before.join(", ")}. Guess them again?`))return;
     update(R("game"),{[`guesses/${me}/${k}`]:u,["done/"+me]:k}).catch(fail);
   },
   start:()=>{
