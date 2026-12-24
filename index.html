@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Treat Yo Self Christmas</title>
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#123c32;--card:#fffdf8;--ink:#17241f;--red:#c22f3d;--gold:#f2bd48}
+body{margin:0;background:var(--bg) repeating-linear-gradient(45deg,transparent 0 28px,#ffffff0a 28px 34px);color:var(--ink);font:500 17px Nunito,sans-serif;min-height:100vh}
+main{max-width:480px;margin:auto;padding:16px}
+h1{font:30px Shrikhand,serif;color:var(--gold);text-align:center;margin:8px 0}
+h2{margin:0 0 12px;font-size:21px}
+.card{background:var(--card);border-radius:14px;border-top:8px solid var(--red);padding:16px;margin:14px 0}
+button,input,select{font:800 17px Nunito,sans-serif;width:100%;box-sizing:border-box;padding:13px;margin:5px 0;border-radius:9px;border:2px solid #9aa8a2;background:#fff;color:var(--ink)}
+button{cursor:pointer}
+.go{background:var(--red);border-color:var(--red);color:#fff}
+.on{background:var(--gold);border-color:var(--ink)}
+button:disabled{opacity:.5}
+.badge{text-align:center;color:#fff;font-weight:800}
+.splash{font:64px Shrikhand,serif;color:var(--gold);text-align:center;padding:25vh 0}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #ddd;text-align:left}
+.scroll{overflow-x:auto}#qr img{margin:auto}
+</style>
+</head>
+<body>
+<main><h1>Treat Yo Self Christmas</h1><div id="app" class="badge">Connecting…</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getDatabase,ref,onValue,set,update,remove,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const fb=initializeApp({apiKey:"AIzaSyBd_1X8jTvYl3ogovuJQHu2PBLqESIpWAc",authDomain:"treat-yo-self-1.firebaseapp.com",databaseURL:"https://treat-yo-self-1-default-rtdb.firebaseio.com",projectId:"treat-yo-self-1",appId:"1:117861120667:web:fd6229ccdd72d67eb7e43e"});
+const db=getDatabase(fb),auth=getAuth(fb),R=p=>ref(db,p),$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+let me,host=false,state={phase:"lobby"},players={},done={},mine={},all={},owners={},offset=0;
+let draft={name:"",pin:"",own:{}},bringer=null,showPin=false,subs=[],phaseKey="",splash=false;
+
+const fail=e=>alert("That didn't work. Check your connection and try again.\n("+e.message+")");
+const listen=(p,f)=>onValue(R(p),s=>{f(s.val());render()},e=>console.warn(p,e.message));
+
+signInAnonymously(auth).then(c=>{
+  me=c.user.uid;
+  onValue(R(".info/serverTimeOffset"),s=>offset=s.val()||0);
+  listen("host/"+me,v=>{host=!!v;watch()});
+  listen("game/state",v=>{state=v||{phase:"lobby"};watch()});
+  listen("game/players",v=>players=v||{});
+  listen("game/done",v=>done=v||{});
+}).catch(fail);
+
+// Private data is only requested when the rules allow it
+function watch(){
+  const k=(state.gameId||"")+state.phase+host;
+  if(k===phaseKey)return;
+  phaseKey=k;subs.forEach(u=>u());mine={};all={};owners={};
+  if(state.phase==="lobby")draft.own={};
+  subs=[listen("game/guesses/"+me,v=>mine=v||{})];
+  if(state.phase==="reveal")subs.push(listen("game/guesses",v=>all=v||{}),listen("game/owners",v=>owners=v||{}));
+}
+
+const bringers=()=>Object.keys(players).filter(u=>players[u].bringer).sort((a,b)=>players[a].name.localeCompare(players[b].name));
+const nameOf=u=>players[u]?esc(players[u].name):"—";
+const left=()=>state.phase==="round"?Math.ceil((state.startedAt+30000-Date.now()-offset)/1000):0;
+const btn=(a,label,cls="",v="")=>`<button class="${cls}" data-a="${a}" data-v="${v}">${label}</button>`;
+const card=h=>`<div class="card">${h}</div>`;
+
+function render(){
+  if(!me)return;
+  const p=players[me],ph=state.phase,n=state.round,ids=bringers();
+  let h="";
+  splash=left()>0;
+  if(ph==="round")h+=`<div class="badge">Round ${n} of ${state.total}</div>`;
+  if(!p){
+    h+=card(`<h2>Join the game</h2><input id="name" maxlength="24" placeholder="Your name" value="${esc(draft.name)}">
+    ${ph==="lobby"?btn("pick","I brought a gift",bringer===true?"on":"",1):"<p>The game has started, so you can join on the side.</p>"}
+    ${btn("pick","Playing on the side",bringer===false||ph!=="lobby"?"on":"",0)}${btn("join","Join game","go")}`);
+  }else if(ph==="lobby"){
+    h+=card(`<h2>You're in, ${esc(p.name)}!</h2><p>Waiting for the host to start.</p><table>${Object.entries(players).map(([u,x])=>`<tr><td>${esc(x.name)}</td><td>${x.bringer?"🎁":"on the side"}</td><td>${host&&u!==me?btn("kick","Remove","",u):""}</td></tr>`).join("")}</table>`);
+  }else if(ph==="round"){
+    if(splash)h+=`<div class="splash">Round ${n}<div>${left()}</div></div>`;
+    else{
+      const k="r"+n,sel=mine[k];
+      h+=card(`<h2>Who brought gift ${n}?</h2>${ids.map(u=>btn("guess",nameOf(u)+(sel===u?" ✓":""),sel===u?"on":"",u)).join("")}
+      <p>${sel?"Saved. You can change it until the next round.":"Tap one name."}</p>`);
+    }
+  }else if(ph==="matching"){
+    if(!host)h+=card("<h2>All guesses are in</h2><p>The host is matching each gift to its bringer.</p>");
+    else h+=card(`<h2>Who brought each gift?</h2>${ids.map((_,i)=>{const k="r"+(i+1);return `<label>Gift ${i+1}<select data-gift="${k}"><option value="">Choose a name</option>${ids.map(u=>`<option value="${u}" ${draft.own[k]===u?"selected":""}>${nameOf(u)}</option>`).join("")}</select></label>`}).join("")}${btn("reveal","Reveal results","go")}`);
+  }else{
+    const keys=Array.from({length:state.total},(_,i)=>"r"+(i+1));
+    const scores=Object.keys(players).map(u=>[u,keys.filter(k=>owners[k]!==u&&all[u]?.[k]===owners[k]&&owners[k]).length]).sort((a,b)=>b[1]-a[1]);
+    const top=scores[0]?.[1];
+    h+=card(`<h2>🏆 ${scores.filter(s=>s[1]===top).map(s=>nameOf(s[0])).join(" & ")} ${scores.filter(s=>s[1]===top).length>1?"tie":"wins"} with ${top}</h2><table>${scores.map(([u,s])=>`<tr><td>${nameOf(u)}</td><td>${s}</td></tr>`).join("")}</table>`);
+    h+=keys.map((k,i)=>card(`<h2>Gift ${i+1}: ${nameOf(owners[k])}</h2><table>${Object.keys(players).map(u=>{const g=all[u]?.[k];return `<tr><td>${nameOf(u)}</td><td>${g?nameOf(g):"No guess"} ${u===owners[k]?"(own gift)":g&&g===owners[k]?"✅":"❌"}</td></tr>`}).join("")}</table>`)).join("");
+  }
+  if(host){
+    let c="";
+    if(ph==="lobby")c=p?btn("start",`Start game (${ids.length} gifts)`,"go"):"<p>Join with your name first.</p>";
+    if(ph==="round"){
+      const count=Object.keys(players).filter(u=>done[u]==="r"+n).length;
+      c=`<p>${count} of ${Object.keys(players).length} have guessed.</p>`+btn("next",n<state.total?"Start round "+(n+1):"Finish guessing","go");
+    }
+    h+=card("<h2>Host controls</h2>"+c+btn("reset","Reset game"));
+  }else h+=showPin?card(`<input id="pin" type="password" placeholder="Host PIN" value="${esc(draft.pin)}">${btn("claim","Unlock host controls")}`):btn("showpin","I'm the host");
+  if(ph==="lobby")h+=card('<h2>Scan to join</h2><div id="qr"></div>');
+  const focus=document.activeElement?.id;
+  $("app").className="";$("app").innerHTML=h;
+  if($("qr"))new QRCode($("qr"),{text:location.href.split(/[?#]/)[0],width:200,height:200});
+  if(focus&&$(focus))$(focus).focus();
+}
+
+const round=n=>set(R("game/state"),{...state,phase:"round",round:n,key:"r"+n,startedAt:serverTimestamp()});
+
+const actions={
+  pick:v=>{bringer=v==="1";render()},
+  showpin:()=>{showPin=true;render()},
+  claim:()=>set(R("host/"+me),draft.pin.trim()).catch(()=>alert("Wrong PIN.")),
+  join:()=>{
+    const name=draft.name.trim().replace(/\s+/g," ");
+    const b=state.phase==="lobby"?bringer:false;
+    if(!name||b===null)return alert("Enter your name and choose how you're playing.");
+    const key=encodeURIComponent(name.toLowerCase()).replace(/\./g,"%2E");
+    update(R("game"),{["players/"+me]:{name,key,bringer:b},["names/"+key]:me}).catch(()=>alert("Couldn't join. That name may be taken, so try adding a last initial."));
+  },
+  kick:u=>confirm("Remove "+players[u].name+"?")&&update(R("game"),{["players/"+u]:null,["names/"+players[u].key]:null}).catch(fail),
+  guess:u=>{
+    const k="r"+state.round;
+    if(mine[k]===u)return;
+    const before=Object.keys(mine).filter(x=>x!==k&&mine[x]===u).map(x=>x.slice(1));
+    if(before.length&&!confirm(`You already guessed ${players[u].name} in round ${before.join(", ")}. Guess them again?`))return;
+    update(R("game"),{[`guesses/${me}/${k}`]:u,["done/"+me]:k}).catch(fail);
+  },
+  start:()=>{
+    const total=bringers().length;
+    if(total<2)return alert("You need at least 2 gift bringers.");
+    if(confirm(`Start with ${total} gifts? Gift bringers can't join after this.`))set(R("game/state"),{phase:"round",round:1,key:"r1",total,gameId:Date.now(),startedAt:serverTimestamp()}).catch(fail);
+  },
+  next:()=>{
+    if(!confirm("Move on? This locks the current guesses."))return;
+    (state.round<state.total?round(state.round+1):set(R("game/state/phase"),"matching")).catch(fail);
+  },
+  reveal:()=>{
+    const v=Array.from({length:state.total},(_,i)=>draft.own["r"+(i+1)]);
+    if(v.some(x=>!x)||new Set(v).size!==v.length)return alert("Give every gift a different name.");
+    if(confirm("Reveal results to everyone?"))update(R("game"),{owners:draft.own,"state/phase":"reveal"}).catch(fail);
+  },
+  reset:()=>confirm("Erase all players and guesses?")&&set(R("game"),{state:{phase:"lobby",gameId:Date.now()}}).catch(fail)
+};
+
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b)actions[b.dataset.a](b.dataset.v)});
+document.addEventListener("input",e=>{const t=e.target;if(t.id==="name"||t.id==="pin")draft[t.id]=t.value;if(t.dataset.gift)draft.own[t.dataset.gift]=t.value});
+setInterval(()=>{if(splash||left()>0)render()},500);
+</script>
+</body>
+</html>
